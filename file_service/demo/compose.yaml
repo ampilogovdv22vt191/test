@@ -1,0 +1,58 @@
+name: file-service-demo
+
+services:
+  app:
+    build:
+      context: ..
+      dockerfile: demo/App.Dockerfile
+    environment:
+      BATCH_DATABASE_URL: postgresql+psycopg://demo:demo-local@db:5432/demo
+      BATCH_WORK_DIR: /batch-work
+      BATCH_WORKER_INTERVAL: "0.35"
+      BATCH_SSE_INTERVAL: "0.5"
+      DEMO_SMB_ROOT: //samba/uploads
+      DEMO_SMB_USERNAME: demo
+      DEMO_SMB_PASSWORD: demo-local
+      DEMO_FILE_DELAY_SECONDS: "1.4"
+    depends_on:
+      db:
+        condition: service_healthy
+      samba:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:18085:5000"
+    volumes:
+      - queue:/batch-work
+    stop_grace_period: 45s
+
+  db:
+    image: postgres:17-alpine
+    pull_policy: missing
+    environment:
+      POSTGRES_DB: demo
+      POSTGRES_USER: demo
+      POSTGRES_PASSWORD: demo-local
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "demo", "-d", "demo"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  samba:
+    build:
+      context: .
+      dockerfile: Samba.Dockerfile
+    volumes:
+      - samba:/srv/uploads
+    healthcheck:
+      test: ["CMD-SHELL", "pgrep -x smbd >/dev/null"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  queue:
+  postgres:
+  samba:
